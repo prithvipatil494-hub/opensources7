@@ -1,0 +1,1349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enhanced Live Tracker</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: #000;
+            color: #fff;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        .container {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .header {
+            background: #000;
+            border-bottom: 1px solid #333;
+            padding: 20px 30px;
+        }
+        
+        .header h1 {
+            font-size: 28px;
+            font-weight: 700;
+            margin-bottom: 8px;
+            letter-spacing: -0.5px;
+        }
+        
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+            color: #888;
+        }
+        
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #fff;
+            animation: pulse 2s infinite;
+        }
+        
+        .status-dot.paused {
+            background: #666;
+            animation: none;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        
+        .main-content {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+        
+        .sidebar {
+            width: 400px;
+            background: #000;
+            border-right: 1px solid #333;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+        
+        .content-area {
+            flex: 1;
+            background: #0a0a0a;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+        
+        .map-container {
+            display: none;
+            width: 100%;
+            height: 100%;
+        }
+        
+        .map-container.active {
+            display: block;
+        }
+        
+        #map {
+            width: 100%;
+            height: 100%;
+            filter: grayscale(1) invert(1) contrast(1.2);
+        }
+        
+        .welcome-screen {
+            text-align: center;
+            max-width: 500px;
+            padding: 40px;
+        }
+        
+        .welcome-screen h2 {
+            font-size: 32px;
+            margin-bottom: 16px;
+            font-weight: 600;
+        }
+        
+        .welcome-screen p {
+            font-size: 16px;
+            color: #888;
+            line-height: 1.6;
+            margin-bottom: 30px;
+        }
+        
+        .section {
+            padding: 25px 30px;
+            border-bottom: 1px solid #222;
+        }
+        
+        .section h3 {
+            font-size: 13px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #666;
+            margin-bottom: 15px;
+        }
+        
+        .btn {
+            background: #fff;
+            color: #000;
+            border: none;
+            padding: 14px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 15px;
+            font-weight: 600;
+            transition: all 0.2s;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        
+        .btn:hover {
+            background: #e6e6e6;
+            transform: translateY(-1px);
+        }
+        
+        .btn:active {
+            transform: translateY(0);
+        }
+        
+        .btn.secondary {
+            background: #1a1a1a;
+            color: #fff;
+            border: 1px solid #333;
+        }
+        
+        .btn.secondary:hover {
+            background: #222;
+            border-color: #444;
+        }
+        
+        .btn.danger {
+            background: #000;
+            color: #fff;
+            border: 1px solid #444;
+        }
+        
+        .btn.danger:hover {
+            background: #1a1a1a;
+            border-color: #555;
+        }
+        
+        .btn-group {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .btn-group .btn {
+            flex: 1;
+        }
+        
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 0;
+            border-bottom: 1px solid #1a1a1a;
+            font-size: 14px;
+        }
+        
+        .info-row:last-child {
+            border-bottom: none;
+        }
+        
+        .info-label {
+            color: #666;
+            font-weight: 500;
+        }
+        
+        .info-value {
+            color: #fff;
+            font-weight: 600;
+            text-align: right;
+        }
+        
+        .trip-stats {
+            background: #0a0a0a;
+            border: 1px solid #222;
+            padding: 20px;
+            border-radius: 12px;
+            margin-top: 15px;
+        }
+        
+        .trip-stats h4 {
+            font-size: 15px;
+            margin-bottom: 15px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .stat-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        
+        .stat-item {
+            background: #000;
+            border: 1px solid #222;
+            padding: 15px;
+            border-radius: 8px;
+        }
+        
+        .stat-label {
+            font-size: 11px;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+            font-weight: 600;
+        }
+        
+        .stat-value {
+            font-size: 22px;
+            font-weight: 700;
+        }
+        
+        .location-points {
+            margin-top: 15px;
+            font-size: 13px;
+        }
+        
+        .location-point {
+            padding: 10px 0;
+            border-bottom: 1px solid #1a1a1a;
+        }
+        
+        .location-point:last-child {
+            border-bottom: none;
+        }
+        
+        .location-point-label {
+            color: #666;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 4px;
+        }
+        
+        .location-point-value {
+            color: #fff;
+            font-weight: 500;
+        }
+        
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .modal.active {
+            display: flex;
+        }
+        
+        .modal-content {
+            background: #000;
+            border: 1px solid #333;
+            border-radius: 16px;
+            padding: 30px;
+            max-width: 500px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        
+        .modal-header h3 {
+            font-size: 20px;
+            font-weight: 600;
+        }
+        
+        .close-btn {
+            background: none;
+            border: none;
+            color: #666;
+            font-size: 28px;
+            cursor: pointer;
+            padding: 0;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 6px;
+            transition: all 0.2s;
+        }
+        
+        .close-btn:hover {
+            background: #1a1a1a;
+            color: #fff;
+        }
+        
+        .input-group {
+            margin-bottom: 20px;
+        }
+        
+        .input-group label {
+            display: block;
+            font-size: 13px;
+            color: #666;
+            margin-bottom: 8px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .input {
+            width: 100%;
+            background: #0a0a0a;
+            border: 1px solid #333;
+            color: #fff;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 15px;
+            transition: all 0.2s;
+        }
+        
+        .input:focus {
+            outline: none;
+            border-color: #666;
+            background: #111;
+        }
+        
+        .search-results {
+            max-height: 300px;
+            overflow-y: auto;
+            margin-top: 15px;
+        }
+        
+        .search-result-item {
+            padding: 15px;
+            border: 1px solid #222;
+            border-radius: 8px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .search-result-item:hover {
+            background: #0a0a0a;
+            border-color: #444;
+        }
+        
+        .search-result-name {
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        
+        .search-result-address {
+            font-size: 13px;
+            color: #666;
+        }
+        
+        .share-code {
+            background: #0a0a0a;
+            border: 1px solid #333;
+            padding: 20px;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 32px;
+            font-weight: 700;
+            letter-spacing: 8px;
+            margin: 20px 0;
+            user-select: all;
+        }
+        
+        .share-status {
+            padding: 12px;
+            border-radius: 8px;
+            text-align: center;
+            font-size: 13px;
+            font-weight: 600;
+            margin-top: 15px;
+        }
+        
+        .share-status.active {
+            background: #0a0a0a;
+            border: 1px solid #444;
+            color: #fff;
+        }
+        
+        .share-status.inactive {
+            background: #0a0a0a;
+            border: 1px solid #222;
+            color: #666;
+        }
+        
+        .tab-buttons {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .tab-btn {
+            flex: 1;
+            padding: 12px;
+            background: #0a0a0a;
+            border: 1px solid #222;
+            color: #666;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+            font-size: 14px;
+        }
+        
+        .tab-btn.active {
+            background: #fff;
+            color: #000;
+            border-color: #fff;
+        }
+        
+        .tab-content {
+            display: none;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #666;
+        }
+        
+        .empty-state-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+            opacity: 0.5;
+        }
+        
+        .empty-state-text {
+            font-size: 15px;
+        }
+        
+        .map-overlay {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            right: 20px;
+            background: #000;
+            border: 1px solid #333;
+            border-radius: 12px;
+            padding: 20px;
+            max-width: 400px;
+        }
+        
+        .map-overlay-title {
+            font-size: 15px;
+            font-weight: 600;
+            margin-bottom: 15px;
+        }
+        
+        .marker-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        
+        .marker-item {
+            padding: 12px;
+            background: #0a0a0a;
+            border: 1px solid #222;
+            border-radius: 8px;
+            font-size: 13px;
+        }
+        
+        .marker-type {
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+        
+        .marker-coords {
+            color: #666;
+            font-size: 12px;
+        }
+        
+        @media (max-width: 768px) {
+            .sidebar {
+                width: 100%;
+                max-height: 50vh;
+            }
+            
+            .main-content {
+                flex-direction: column;
+            }
+            
+            .map-overlay {
+                max-width: 100%;
+                left: 10px;
+                right: 10px;
+                bottom: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Live Tracker</h1>
+            <div class="status">
+                <div class="status-dot" id="statusDot"></div>
+                <span id="statusText">Ready to Track</span>
+            </div>
+        </div>
+        
+        <div class="main-content">
+            <div class="sidebar">
+                <div class="section">
+                    <h3>Tracking Control</h3>
+                    <div class="btn-group">
+                        <button class="btn" id="startBtn" onclick="startTracking()">
+                            ▶ Start Tracking
+                        </button>
+                        <button class="btn secondary" id="stopBtn" onclick="stopTracking()" style="display: none;">
+                            ⏸ Pause
+                        </button>
+                    </div>
+                    <button class="btn secondary" onclick="openMap()" style="margin-top: 10px;">
+                        🗺️ Open Map View
+                    </button>
+                </div>
+                
+                <div class="section">
+                    <h3>Current Location</h3>
+                    <div class="info-row">
+                        <span class="info-label">Coordinates</span>
+                        <span class="info-value" id="currentCoords">--</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Speed</span>
+                        <span class="info-value" id="speed">-- km/h</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Accuracy</span>
+                        <span class="info-value" id="accuracy">-- m</span>
+                    </div>
+                    <div class="info-row">
+                        <span class="info-label">Address</span>
+                        <span class="info-value" id="address" style="text-align: right; max-width: 200px;">Waiting...</span>
+                    </div>
+                </div>
+                
+                <div class="section" id="tripStatsSection" style="display: none;">
+                    <h3>Trip Statistics</h3>
+                    <div class="trip-stats">
+                        <h4>📊 Overview</h4>
+                        <div class="stat-grid">
+                            <div class="stat-item">
+                                <div class="stat-label">Distance</div>
+                                <div class="stat-value" id="totalDistance">0 km</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-label">Avg Speed</div>
+                                <div class="stat-value" id="avgSpeed">0 km/h</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-label">Max Speed</div>
+                                <div class="stat-value" id="maxSpeed">0 km/h</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="stat-label">Duration</div>
+                                <div class="stat-value" id="duration">0 min</div>
+                            </div>
+                        </div>
+                        
+                        <div class="location-points">
+                            <div class="location-point">
+                                <div class="location-point-label">🟢 Start Point</div>
+                                <div class="location-point-value" id="startPoint">--</div>
+                            </div>
+                            <div class="location-point">
+                                <div class="location-point-label">🔴 Current Position</div>
+                                <div class="location-point-value" id="endPoint">--</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="section">
+                    <h3>Actions</h3>
+                    <button class="btn secondary" onclick="toggleSearchModal()" style="margin-bottom: 10px;">
+                        🔍 Search Location
+                    </button>
+                    <button class="btn secondary" onclick="toggleShareModal()" style="margin-bottom: 10px;">
+                        📡 Share Location
+                    </button>
+                    <button class="btn danger" onclick="clearRoute()">
+                        🗑️ Clear Trip Data
+                    </button>
+                </div>
+            </div>
+            
+            <div class="content-area">
+                <div class="welcome-screen" id="welcomeScreen">
+                    <div class="empty-state">
+                        <div class="empty-state-icon">🗺️</div>
+                        <h2>Map View</h2>
+                        <p>Start tracking to see your route on the map. Click "Open Map View" to display the interactive map with all markers and path details.</p>
+                    </div>
+                </div>
+                
+                <div class="map-container" id="mapContainer">
+                    <div id="map"></div>
+                    <div class="map-overlay" id="mapOverlay" style="display: none;">
+                        <div class="map-overlay-title">Active Markers</div>
+                        <div class="marker-list" id="markerList"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Search Modal -->
+    <div class="modal" id="searchModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>🔍 Search Location</h3>
+                <button class="close-btn" onclick="toggleSearchModal()">×</button>
+            </div>
+            
+            <div class="input-group">
+                <label>Search for a place</label>
+                <input 
+                    type="text" 
+                    class="input" 
+                    id="searchInput" 
+                    placeholder="Enter location name..."
+                    onkeyup="handleSearch(event)"
+                />
+            </div>
+            
+            <div class="search-results" id="searchResults"></div>
+            
+            <div class="btn-group" style="margin-top: 20px;">
+                <button class="btn" onclick="getRouteToDestination()">
+                    🗺️ Get Route
+                </button>
+                <button class="btn secondary" onclick="clearDestination()">
+                    Clear
+                </button>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Share Modal -->
+    <div class="modal" id="shareModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>📡 Location Sharing</h3>
+                <button class="close-btn" onclick="toggleShareModal()">×</button>
+            </div>
+            
+            <div class="tab-buttons">
+                <button class="tab-btn active" onclick="switchTab('share')">Share</button>
+                <button class="tab-btn" onclick="switchTab('follow')">Follow</button>
+            </div>
+            
+            <div class="tab-content active" id="shareTab">
+                <p style="font-size: 13px; color: #666; margin-bottom: 15px;">
+                    Share this code to let others track your live location
+                </p>
+                <div class="share-code" id="shareCode">----</div>
+                <button class="btn" onclick="startSharing()" style="margin-bottom: 10px;">
+                    📤 Start Sharing
+                </button>
+                <button class="btn danger" onclick="stopSharing()">
+                    🛑 Stop Sharing
+                </button>
+                <div class="share-status inactive" id="shareStatus">
+                    Sharing Inactive
+                </div>
+            </div>
+            
+            <div class="tab-content" id="followTab">
+                <p style="font-size: 13px; color: #666; margin-bottom: 15px;">
+                    Enter the sharing code to follow someone's location
+                </p>
+                <div class="input-group">
+                    <label>Tracking Code</label>
+                    <input 
+                        type="text" 
+                        class="input" 
+                        id="followCode" 
+                        placeholder="Enter 4-digit code"
+                        maxlength="4"
+                        style="text-align: center; letter-spacing: 4px; text-transform: uppercase;"
+                    />
+                </div>
+                <button class="btn" onclick="startFollowing()" style="margin-bottom: 10px;">
+                    👁️ Follow Location
+                </button>
+                <button class="btn danger" onclick="stopFollowing()">
+                    Stop Following
+                </button>
+                <div class="share-status inactive" id="followStatus">
+                    Not Following Anyone
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        let map;
+        let mapInitialized = false;
+        let currentMarker;
+        let startMarker;
+        let endMarker;
+        let trackingInterval;
+        let pathPoints = [];
+        let pathPolyline;
+        let accuracyCircle;
+        let isTracking = false;
+        
+        // Trip statistics
+        let totalDistance = 0;
+        let speedReadings = [];
+        let maxSpeed = 0;
+        let startTime = null;
+        let startLocation = null;
+        let destinationMarker = null;
+        let destinationLocation = null;
+        let routePolyline = null;
+        let searchTimeout = null;
+        let sharingCode = null;
+        let isSharingLocation = false;
+        let followingCode = null;
+        let followMarker = null;
+        let followPolyline = null;
+        let shareUpdateInterval = null;
+        let followUpdateInterval = null;
+        
+        function openMap() {
+            const mapContainer = document.getElementById('mapContainer');
+            const welcomeScreen = document.getElementById('welcomeScreen');
+            
+            welcomeScreen.style.display = 'none';
+            mapContainer.classList.add('active');
+            
+            if (!mapInitialized) {
+                initMap();
+                mapInitialized = true;
+            } else {
+                map.invalidateSize();
+            }
+            
+            updateMarkerList();
+        }
+        
+        function initMap() {
+            map = L.map('map').setView([18.5204, 73.8567], 13);
+            
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors',
+                maxZoom: 19
+            }).addTo(map);
+            
+            const currentIcon = L.divIcon({
+                className: 'custom-marker',
+                html: '<div style="width: 16px; height: 16px; background: #000; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"></div>',
+                iconSize: [16, 16],
+                iconAnchor: [8, 8]
+            });
+            
+            currentMarker = L.marker([18.5204, 73.8567], { icon: currentIcon }).addTo(map);
+        }
+        
+        function startTracking() {
+            if (!navigator.geolocation) {
+                alert('❌ Geolocation is not supported by your browser');
+                return;
+            }
+            
+            isTracking = true;
+            startTime = Date.now();
+            document.getElementById('statusText').textContent = 'Tracking Active';
+            document.getElementById('statusDot').classList.remove('paused');
+            document.getElementById('startBtn').style.display = 'none';
+            document.getElementById('stopBtn').style.display = 'block';
+            document.getElementById('tripStatsSection').style.display = 'block';
+            
+            trackingInterval = navigator.geolocation.watchPosition(
+                updatePosition,
+                handleError,
+                {
+                    enableHighAccuracy: true,
+                    timeout: 5000,
+                    maximumAge: 0
+                }
+            );
+        }
+        
+        function stopTracking() {
+            if (trackingInterval) {
+                navigator.geolocation.clearWatch(trackingInterval);
+                isTracking = false;
+                document.getElementById('statusText').textContent = 'Tracking Paused';
+                document.getElementById('statusDot').classList.add('paused');
+                document.getElementById('startBtn').style.display = 'block';
+                document.getElementById('stopBtn').style.display = 'none';
+            }
+        }
+        
+        function updatePosition(position) {
+            const lat = position.coords.latitude;
+            const lng = position.coords.longitude;
+            const accuracy = position.coords.accuracy;
+            const speed = position.coords.speed ? (position.coords.speed * 3.6) : 0;
+            
+            if (mapInitialized) {
+                currentMarker.setLatLng([lat, lng]);
+                
+                if (pathPoints.length === 0) {
+                    startLocation = [lat, lng];
+                    const startIcon = L.divIcon({
+                        className: 'custom-marker',
+                        html: '<div style="width: 16px; height: 16px; background: #4ade80; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"></div>',
+                        iconSize: [16, 16],
+                        iconAnchor: [8, 8]
+                    });
+                    startMarker = L.marker([lat, lng], { icon: startIcon }).addTo(map);
+                    startMarker.bindPopup('🟢 <b>Start Point</b>').openPopup();
+                    map.setView([lat, lng], 15);
+                    
+                    document.getElementById('startPoint').textContent = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+                }
+                
+                if (accuracyCircle) {
+                    map.removeLayer(accuracyCircle);
+                }
+                accuracyCircle = L.circle([lat, lng], {
+                    radius: accuracy,
+                    color: '#000',
+                    fillColor: '#000',
+                    fillOpacity: 0.1,
+                    weight: 1
+                }).addTo(map);
+                
+                if (pathPolyline) {
+                    map.removeLayer(pathPolyline);
+                }
+                pathPolyline = L.polyline(pathPoints, {
+                    color: '#000',
+                    weight: 4,
+                    opacity: 0.8,
+                    smoothFactor: 1
+                }).addTo(map);
+                
+                if (endMarker) {
+                    map.removeLayer(endMarker);
+                }
+                const endIcon = L.divIcon({
+                    className: 'custom-marker',
+                    html: '<div style="width: 16px; height: 16px; background: #ef4444; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"></div>',
+                    iconSize: [16, 16],
+                    iconAnchor: [8, 8]
+                });
+                endMarker = L.marker([lat, lng], { icon: endIcon }).addTo(map);
+                endMarker.bindPopup('🔴 <b>Current Position</b>');
+                
+                updateMarkerList();
+            }
+            
+            if (pathPoints.length > 0) {
+                const lastPoint = pathPoints[pathPoints.length - 1];
+                const distance = calculateDistance(lastPoint[0], lastPoint[1], lat, lng);
+                totalDistance += distance;
+            }
+            
+            pathPoints.push([lat, lng]);
+            
+            if (speed > 0) {
+                speedReadings.push(speed);
+                if (speed > maxSpeed) {
+                    maxSpeed = speed;
+                }
+            }
+            
+            document.getElementById('currentCoords').textContent = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+            document.getElementById('speed').textContent = speed.toFixed(1) + ' km/h';
+            document.getElementById('accuracy').textContent = accuracy.toFixed(1) + ' m';
+            document.getElementById('endPoint').textContent = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+            
+            updateTripStats();
+            reverseGeocode(lat, lng);
+        }
+        
+        function updateTripStats() {
+            document.getElementById('totalDistance').textContent = totalDistance.toFixed(2) + ' km';
+            
+            const avgSpeed = speedReadings.length > 0 
+                ? speedReadings.reduce((a, b) => a + b, 0) / speedReadings.length 
+                : 0;
+            document.getElementById('avgSpeed').textContent = avgSpeed.toFixed(1) + ' km/h';
+            document.getElementById('maxSpeed').textContent = maxSpeed.toFixed(1) + ' km/h';
+            
+            if (startTime) {
+                const duration = Math.floor((Date.now() - startTime) / 60000);
+                document.getElementById('duration').textContent = duration + ' min';
+            }
+        }
+        
+        function calculateDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = toRad(lat2 - lat1);
+            const dLon = toRad(lon2 - lon1);
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                     Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+                     Math.sin(dLon/2) * Math.sin(dLon/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+        
+        function toRad(deg) {
+            return deg * (Math.PI / 180);
+        }
+        
+        function reverseGeocode(lat, lng) {
+            const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`;
+            
+            fetch(url, {
+                headers: {
+                    'User-Agent': 'LiveTrackerApp/1.0'
+                }
+            })
+            .then(response => response.json())
+            .then(data => {
+                const address = data.display_name || 'Address not found';
+                document.getElementById('address').textContent = address;
+            })
+            .catch(error => {
+                console.error('Geocoding error:', error);
+                document.getElementById('address').textContent = 'Unable to fetch';
+            });
+        }
+        
+        function handleError(error) {
+            console.error('Location error:', error);
+            let message = 'Unable to get location';
+            
+            switch(error.code) {
+                case error.PERMISSION_DENIED:
+                    message = '❌ Location permission denied';
+                    break;
+                case error.POSITION_UNAVAILABLE:
+                    message = '❌ Location unavailable';
+                    break;
+                case error.TIMEOUT:
+                    message = '❌ Location request timeout';
+                    break;
+            }
+            
+            document.getElementById('statusText').textContent = message;
+            document.getElementById('statusDot').classList.add('paused');
+        }
+        
+        function updateMarkerList() {
+            if (!mapInitialized) return;
+            
+            const markerList = document.getElementById('markerList');
+            const mapOverlay = document.getElementById('mapOverlay');
+            
+            const markers = [];
+            
+            if (startMarker) {
+                const pos = startMarker.getLatLng();
+                markers.push({
+                    type: '🟢 Start Point',
+                    coords: `${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)}`
+                });
+            }
+            
+            if (endMarker) {
+                const pos = endMarker.getLatLng();
+                markers.push({
+                    type: '🔴 Current Position',
+                    coords: `${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)}`
+                });
+            }
+            
+            if (destinationMarker) {
+                const pos = destinationMarker.getLatLng();
+                markers.push({
+                    type: '🎯 Destination',
+                    coords: `${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)}`
+                });
+            }
+            
+            if (markers.length > 0) {
+                mapOverlay.style.display = 'block';
+                markerList.innerHTML = markers.map(m => `
+                    <div class="marker-item">
+                        <div class="marker-type">${m.type}</div>
+                        <div class="marker-coords">${m.coords}</div>
+                    </div>
+                `).join('');
+            } else {
+                mapOverlay.style.display = 'none';
+            }
+        }
+        
+        function toggleSearchModal() {
+            const modal = document.getElementById('searchModal');
+            modal.classList.toggle('active');
+        }
+        
+        function toggleShareModal() {
+            const modal = document.getElementById('shareModal');
+            modal.classList.toggle('active');
+        }
+        
+        function handleSearch(event) {
+            const query = event.target.value.trim();
+            
+            if (query.length < 3) {
+                document.getElementById('searchResults').innerHTML = '';
+                return;
+            }
+            
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => {
+                searchLocation(query);
+            }, 500);
+        }
+        
+        async function searchLocation(query) {
+            const resultsDiv = document.getElementById('searchResults');
+            resultsDiv.innerHTML = '<div style="padding: 15px; color: #666; text-align: center;">Searching...</div>';
+            
+            try {
+                const response = await fetch(
+                    `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=5`,
+                    {
+                        headers: {
+                            'User-Agent': 'LiveTrackerApp/1.0'
+                        }
+                    }
+                );
+                
+                const data = await response.json();
+                
+                if (data.length === 0) {
+                    resultsDiv.innerHTML = '<div style="padding: 15px; color: #666; text-align: center;">No results found</div>';
+                    return;
+                }
+                
+                resultsDiv.innerHTML = data.map(place => `
+                    <div class="search-result-item" onclick="selectLocation(${place.lat}, ${place.lon}, '${place.display_name.replace(/'/g, "\\'")}')">
+                        <div class="search-result-name">${place.display_name.split(',')[0]}</div>
+                        <div class="search-result-address">${place.display_name}</div>
+                    </div>
+                `).join('');
+                
+            } catch (error) {
+                console.error('Search error:', error);
+                resultsDiv.innerHTML = '<div style="padding: 15px; color: #666; text-align: center;">Search failed</div>';
+            }
+        }
+        
+        function selectLocation(lat, lng, name) {
+            if (!mapInitialized) {
+                openMap();
+            }
+            
+            if (destinationMarker) {
+                map.removeLayer(destinationMarker);
+            }
+            
+            const destIcon = L.divIcon({
+                className: 'custom-marker',
+                html: '<div style="width: 16px; height: 16px; background: #f59e0b; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 2px 8px rgba(0,0,0,0.3);"></div>',
+                iconSize: [16, 16],
+                iconAnchor: [8, 8]
+            });
+            
+            destinationMarker = L.marker([lat, lng], { icon: destIcon }).addTo(map);
+            destinationMarker.bindPopup(`🎯 <b>Destination</b><br>${name}`).openPopup();
+            
+            destinationLocation = [lat, lng];
+            map.setView([lat, lng], 14);
+            
+            document.getElementById('searchResults').innerHTML = '';
+            document.getElementById('searchInput').value = '';
+            
+            updateMarkerList();
+        }
+        
+        function clearDestination() {
+            if (destinationMarker && mapInitialized) {
+                map.removeLayer(destinationMarker);
+                destinationMarker = null;
+            }
+            if (routePolyline && mapInitialized) {
+                map.removeLayer(routePolyline);
+                routePolyline = null;
+            }
+            destinationLocation = null;
+            document.getElementById('searchResults').innerHTML = '';
+            document.getElementById('searchInput').value = '';
+            updateMarkerList();
+        }
+        
+        async function getRouteToDestination() {
+            if (!destinationLocation) {
+                alert('⚠️ Please select a destination first');
+                return;
+            }
+            
+            if (!mapInitialized) {
+                openMap();
+            }
+            
+            let startPoint = pathPoints.length > 0 
+                ? pathPoints[pathPoints.length - 1] 
+                : startLocation;
+            
+            if (!startPoint) {
+                alert('⚠️ Please start tracking first');
+                return;
+            }
+            
+            try {
+                const url = `https://router.project-osrm.org/route/v1/driving/${startPoint[1]},${startPoint[0]};${destinationLocation[1]},${destinationLocation[0]}?overview=full&geometries=geojson`;
+                
+                const response = await fetch(url);
+                const data = await response.json();
+                
+                if (data.code === 'Ok' && data.routes.length > 0) {
+                    const route = data.routes[0];
+                    
+                    if (routePolyline) {
+                        map.removeLayer(routePolyline);
+                    }
+                    
+                    const coordinates = route.geometry.coordinates.map(coord => [coord[1], coord[0]]);
+                    routePolyline = L.polyline(coordinates, {
+                        color: '#f59e0b',
+                        weight: 3,
+                        opacity: 0.7,
+                        dashArray: '10, 10'
+                    }).addTo(map);
+                    
+                    map.fitBounds(routePolyline.getBounds(), { padding: [50, 50] });
+                    
+                    const distance = (route.distance / 1000).toFixed(2);
+                    const duration = Math.round(route.duration / 60);
+                    
+                    alert(`🗺️ Route Found!\n\n📏 Distance: ${distance} km\n⏱️ Duration: ${duration} minutes`);
+                    
+                } else {
+                    alert('❌ Could not find a route');
+                }
+                
+            } catch (error) {
+                console.error('Routing error:', error);
+                alert('❌ Failed to get route');
+            }
+        }
+        
+        function clearRoute() {
+            if (confirm('⚠️ Clear all trip data? This cannot be undone.')) {
+                if (mapInitialized) {
+                    if (pathPolyline) {
+                        map.removeLayer(pathPolyline);
+                        pathPolyline = null;
+                    }
+                    if (startMarker) {
+                        map.removeLayer(startMarker);
+                        startMarker = null;
+                    }
+                    if (endMarker) {
+                        map.removeLayer(endMarker);
+                        endMarker = null;
+                    }
+                    if (accuracyCircle) {
+                        map.removeLayer(accuracyCircle);
+                        accuracyCircle = null;
+                    }
+                }
+                
+                clearDestination();
+                
+                pathPoints = [];
+                totalDistance = 0;
+                speedReadings = [];
+                maxSpeed = 0;
+                startTime = null;
+                startLocation = null;
+                
+                document.getElementById('tripStatsSection').style.display = 'none';
+                document.getElementById('startPoint').textContent = '--';
+                document.getElementById('endPoint').textContent = '--';
+                
+                if (isTracking) {
+                    stopTracking();
+                }
+                
+                updateMarkerList();
+            }
+        }
+        
+        function switchTab(tab) {
+            const tabs = document.querySelectorAll('.tab-btn');
+            const contents = document.querySelectorAll('.tab-content');
+            
+            tabs.forEach(t => t.classList.remove('active'));
+            contents.forEach(c => c.classList.remove('active'));
+            
+            if (tab === 'share') {
+                tabs[0].classList.add('active');
+                document.getElementById('shareTab').classList.add('active');
+            } else {
+                tabs[1].classList.add('active');
+                document.getElementById('followTab').classList.add('active');
+            }
+        }
+        
+        function generateShareCode() {
+            return Math.floor(1000 + Math.random() * 9000).toString();
+        }
+        
+        function startSharing() {
+            if (!isTracking) {
+                alert('⚠️ Please start tracking first');
+                return;
+            }
+            
+            sharingCode = generateShareCode();
+            isSharingLocation = true;
+            
+            document.getElementById('shareCode').textContent = sharingCode;
+            document.getElementById('shareStatus').textContent = 'Sharing Active - Code: ' + sharingCode;
+            document.getElementById('shareStatus').classList.remove('inactive');
+            document.getElementById('shareStatus').classList.add('active');
+            
+            alert(`✅ Sharing started!\n\nYour code: ${sharingCode}\n\nShare this code with others to let them track your location.`);
+        }
+        
+        function stopSharing() {
+            isSharingLocation = false;
+            sharingCode = null;
+            
+            document.getElementById('shareCode').textContent = '----';
+            document.getElementById('shareStatus').textContent = 'Sharing Inactive';
+            document.getElementById('shareStatus').classList.remove('active');
+            document.getElementById('shareStatus').classList.add('inactive');
+        }
+        
+        function startFollowing() {
+            const code = document.getElementById('followCode').value.trim();
+            
+            if (!code || code.length !== 4) {
+                alert('⚠️ Please enter a valid 4-digit code');
+                return;
+            }
+            
+            followingCode = code;
+            
+            document.getElementById('followStatus').textContent = 'Following Code: ' + code;
+            document.getElementById('followStatus').classList.remove('inactive');
+            document.getElementById('followStatus').classList.add('active');
+            
+            alert(`✅ Now following location!\n\nCode: ${code}\n\nNote: This is a demo. In a production app, this would connect to a real-time location sharing service.`);
+        }
+        
+        function stopFollowing() {
+            followingCode = null;
+            
+            document.getElementById('followCode').value = '';
+            document.getElementById('followStatus').textContent = 'Not Following Anyone';
+            document.getElementById('followStatus').classList.remove('active');
+            document.getElementById('followStatus').classList.add('inactive');
+            
+            if (followMarker && mapInitialized) {
+                map.removeLayer(followMarker);
+                followMarker = null;
+            }
+            if (followPolyline && mapInitialized) {
+                map.removeLayer(followPolyline);
+                followPolyline = null;
+            }
+        }
+    </script>
+</body>
+</html>
